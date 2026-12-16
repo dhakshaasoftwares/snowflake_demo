@@ -96,10 +96,12 @@ def load_bronze(p: Paths | None = None) -> dict:
                 PATTERN = '.*[.]parquet'
                 ON_ERROR = ABORT_STATEMENT""")
             out[ds] = sum(int(r[3] or 0) for r in cur.fetchall() if len(r) > 3 and str(r[1]).startswith("LOADED"))
+            print(f"  {ds}: {out[ds]} new rows (files already loaded are skipped)")
 
         runs = p.artifacts / "ingestion_runs.jsonl"
         if runs.exists():
             cur.execute("CREATE STAGE IF NOT EXISTS OPS_RAW.LANDING FILE_FORMAT = (TYPE = JSON)")
+            cur.execute("ALTER STAGE OPS_RAW.LANDING SET FILE_FORMAT = (TYPE = JSON)")  # in case it pre-exists
             cur.execute(f"PUT 'file://{runs.as_posix()}' @OPS_RAW.LANDING/ AUTO_COMPRESS = TRUE OVERWRITE = TRUE")
             cur.execute("""
                 CREATE OR REPLACE TABLE OPS_RAW.INGESTION_RUNS AS
@@ -109,7 +111,7 @@ def load_bronze(p: Paths | None = None) -> dict:
                        $1:units_processed::int units_processed, $1:rows_read::int rows_read,
                        $1:rows_loaded::int rows_loaded, $1:rows_rejected::int rows_rejected,
                        $1:reject_pct::float reject_pct, $1:error::string error
-                FROM @OPS_RAW.LANDING/ingestion_runs.jsonl.gz (FILE_FORMAT => (TYPE = JSON))""")
+                FROM @OPS_RAW.LANDING/ingestion_runs.jsonl.gz""")  # stage's own FILE_FORMAT (TYPE = JSON) applies
     return out
 
 
