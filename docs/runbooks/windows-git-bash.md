@@ -49,3 +49,16 @@ pip install -e ".[dev,snowflake]"
 | `HADOOP_HOME and hadoop.home.dir are unset` / `UnsatisfiedLinkError ... NativeIO$Windows` | winutils.exe + hadoop.dll in `C:\hadoop\bin`, and the export line above |
 | `JAVA_HOME is not set` | `export JAVA_HOME="/c/Program Files/Eclipse Adoptium/jdk-17..."` (your exact folder) |
 | `Python worker failed to connect back` | `export PYSPARK_PYTHON=python` |
+| `SSL certificate problem: unable to get local issuer certificate` (curl/pip/Snowflake) or a 404 from Snowflake login | Your network or antivirus inspects HTTPS. See below |
+
+## Networks that inspect HTTPS (corporate proxy / antivirus web shield)
+Check who issued the certificate you are being served:
+```bash
+curl -vk https://<org>-<account>.snowflakecomputing.com/ 2>&1 | grep -i "issuer"
+```
+If it is your company's security product or your antivirus (Zscaler, Netskope, Avast, Kaspersky, ESET...),
+build a bundle that trusts the Windows certificate store, and add the printed lines to `.env`:
+```bash
+python -m c360.ca_bundle
+```
+If the issuer is something you don't recognise on a home network, stop. Don't trust it; find out where it comes from first.
