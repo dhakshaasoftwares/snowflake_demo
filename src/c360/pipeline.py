@@ -42,8 +42,8 @@ def step_ingest(p: Paths) -> dict:
 def dbt(p: Paths, *args: str, target: str | None = None) -> None:
     env = {**os.environ, "C360_DATA_DIR": str(p.root), "DBT_PROFILES_DIR": str(DBT_DIR)}
     p.warehouse.parent.mkdir(parents=True, exist_ok=True)
-    dbt_bin = Path(sys.executable).parent / "dbt"
-    cmd = [str(dbt_bin) if dbt_bin.exists() else "dbt", *args, "--project-dir", str(DBT_DIR)]
+    dbt_bin = shutil.which("dbt", path=str(Path(sys.executable).parent)) or "dbt"   # dbt / dbt.exe (Windows)
+    cmd = [dbt_bin, *args, "--project-dir", str(DBT_DIR)]
     if target:
         cmd += ["--target", target]
     subprocess.run(cmd, check=True, env=env, cwd=DBT_DIR)

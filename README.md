@@ -29,7 +29,7 @@ flowchart LR
 
 ## Quick start (local, no cloud needed)
 
-Requires Python 3.11–3.13 and Java 17.
+Requires Python 3.11–3.13 and Java 17. **On Windows:** use WSL, or see [docs/runbooks/windows-git-bash.md](docs/runbooks/windows-git-bash.md).
 
 ```bash
 python -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"

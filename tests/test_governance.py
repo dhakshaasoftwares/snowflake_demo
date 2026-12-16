@@ -24,8 +24,10 @@ def manifest(tmp_path_factory):
 
     env = {**os.environ, "DBT_PROFILES_DIR": str(DBT),
            "C360_DATA_DIR": os.environ.get("C360_DATA_DIR", str(tmp_path_factory.mktemp("parse")))}
-    dbt_bin = Path(sys.executable).parent / "dbt"
-    subprocess.run([str(dbt_bin), "parse", "--project-dir", str(DBT)], check=True, env=env, cwd=DBT,
+    import shutil
+
+    dbt_bin = shutil.which("dbt", path=str(Path(sys.executable).parent)) or "dbt"   # dbt / dbt.exe
+    subprocess.run([dbt_bin, "parse", "--project-dir", str(DBT)], check=True, env=env, cwd=DBT,
                    capture_output=True)
     return json.loads((DBT / "target" / "manifest.json").read_text())
 
