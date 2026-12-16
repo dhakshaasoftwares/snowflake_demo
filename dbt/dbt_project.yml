@@ -1,0 +1,55 @@
+name: c360
+version: "1.0.0"
+config-version: 2
+profile: c360
+
+model-paths: [models]
+macro-paths: [macros]
+test-paths: [tests]
+target-path: target
+clean-targets: [target, dbt_packages, logs]
+
+on-run-start:
+  - "{{ governance_init() }}"
+
+vars:
+  # Fixed dates make the demo deterministic. In production these default to current_date.
+  as_of_date: "2026-11-30"           # snapshot date for the C360 profile
+  feature_cutoff_date: "2026-10-31"  # ML features use data up to here; label = churn after it (no leakage)
+
+flags:
+  require_explicit_package_overrides_for_builtin_materializations: true
+  send_anonymous_usage_stats: false
+
+models:
+  c360:
+    # Governance-by-design: every model is tagged (and, on Snowflake, masked and granted) from its
+    # column `meta`, which mirrors the data contract. See macros/governance.sql.
+    +post-hook: "{{ apply_governance() }}"
+    +persist_docs: {relation: true, columns: true}
+    staging:
+      +materialized: view
+      +schema: silver
+    intermediate:
+      +materialized: table
+      +schema: silver
+    marts:
+      +materialized: table
+      core:
+        +schema: gold
+      c360:
+        +schema: c360
+        +group: customer_domain
+        +access: public
+      ml:
+        +schema: ml
+        +group: customer_domain
+        +access: protected
+    ops:
+      +schema: ops
+      +materialized: table
+
+data_tests:
+  c360:
+    +store_failures: false
+    +severity: error

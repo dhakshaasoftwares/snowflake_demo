@@ -1,0 +1,32 @@
+# OUTPUT data-product contract. DXP Data is the producer; BI, Data Science and marketing are consumers.
+# The dbt model `c360_customer_profile` enforces the column list and types with `contract: {enforced: true}`.
+apiVersion: v3.0.0
+kind: DataContract
+id: dxp.c360_customer_profile
+name: C360 customer profile (data product)
+version: 1.0.0
+status: active
+domain: customer
+owner: {team: dxp-data, data_owner: dxp-data-domain-owner, steward: customer-data-steward}
+serving: {snowflake: DXP_PROD.C360.C360_CUSTOMER_PROFILE, grain: one row per resolved party (customer), refresh: daily 06:00 SGT}
+sla: {freshness_hours: 26, availability_pct: 99.5, quality: [unique party_id, not_null party_id, churn_risk_band in (LOW, MEDIUM, HIGH)]}
+access: {default_role: C360_ANALYST, pii_visible_to: [C360_PII_READER], row_policy: segment-based for SME partner analysts}
+breaking_change_policy: new major version + 90-day parallel run + deprecation notice to consumers
+primaryKey: [party_id]
+schema:
+  - {name: party_id,               type: string,  required: true,  classification: internal}
+  - {name: crm_customer_id,        type: string,  required: true,  classification: internal}
+  - {name: email,                  type: string,  required: false, classification: confidential, pii: direct}
+  - {name: full_name,              type: string,  required: false, classification: confidential, pii: direct}
+  - {name: segment,                type: string,  required: true,  classification: internal}
+  - {name: city,                   type: string,  required: false, classification: internal, pii: quasi}
+  - {name: age_band,               type: string,  required: false, classification: internal}
+  - {name: customer_status,        type: string,  required: true,  classification: internal}
+  - {name: tenure_days,            type: integer, required: false, classification: internal}
+  - {name: current_plan_code,      type: string,  required: false, classification: internal}
+  - {name: arpu_3m_sgd,            type: number,  required: false, classification: internal}
+  - {name: data_mb_30d,            type: number,  required: false, classification: internal}
+  - {name: late_payment_ratio,     type: number,  required: false, classification: internal}
+  - {name: tickets_90d,            type: integer, required: false, classification: internal}
+  - {name: avg_csat_90d,           type: number,  required: false, classification: internal}
+  - {name: churn_risk_band,        type: string,  required: true,  classification: internal}

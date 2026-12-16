@@ -1,0 +1,21 @@
+apiVersion: v3.0.0
+kind: DataContract
+id: billing.invoices
+name: Billing invoices (monthly file drop)
+version: 1.0.0
+status: active
+domain: billing
+owner: {team: billing-ops, data_owner: head-of-revenue-assurance, steward: billing-data-steward}
+ingestion: {pattern: file, landing: billing, format: csv, file_glob: 'invoices_*.csv'}
+sla: {freshness_hours: 48, max_reject_pct: 1.0}
+primaryKey: [invoice_id]
+schema:
+  - {name: invoice_id,         type: string, required: true, classification: internal}
+  - {name: billing_account_id, type: string, required: true, pattern: '^BA\d{6}$', classification: internal}
+  - {name: msisdn,             type: string, required: true, classification: confidential, pii: direct}
+  - {name: email,              type: string, required: false, classification: confidential, pii: direct}
+  - {name: plan_code,          type: string, required: true, allowed_values: [MOB-LITE, MOB-PLUS, MOB-MAX, SME-PRO], classification: internal}
+  - {name: invoice_month,      type: date,   required: true, classification: internal}
+  - {name: amount_sgd,         type: number, required: true, min: 0, classification: internal}
+  - {name: due_date,           type: date,   required: true, classification: internal}
+  - {name: paid_date,          type: date,   required: false, classification: internal}

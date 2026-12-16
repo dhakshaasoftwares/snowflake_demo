@@ -1,0 +1,81 @@
+version: 2
+
+models:
+  - name: stg_crm__customer_changes
+    description: Typed CRM change events. PII columns carry contract classification -> Snowflake tags/masking.
+    columns:
+      - name: customer_id
+        data_tests: [not_null]
+        config: {meta: {classification: internal}}
+      - name: first_name
+        config: {meta: {classification: confidential, pii: direct}}
+      - name: last_name
+        config: {meta: {classification: confidential, pii: direct}}
+      - name: email
+        config: {meta: {classification: confidential, pii: direct}}
+      - name: phone
+        config: {meta: {classification: confidential, pii: direct}}
+      - name: nric
+        config: {meta: {classification: restricted, pii: national_id}}
+      - name: date_of_birth
+        config: {meta: {classification: confidential, pii: quasi}}
+      - name: city
+        config: {meta: {classification: internal, pii: quasi}}
+      - name: cdc_op
+        data_tests:
+          - accepted_values: {arguments: {values: ['r', 'c', 'u', 'd']}}
+      - name: cdc_lsn
+        data_tests: [not_null]
+
+  - name: stg_billing__invoices
+    columns:
+      - name: invoice_id
+        data_tests: [unique, not_null]
+      - name: msisdn
+        config: {meta: {classification: confidential, pii: direct}}
+      - name: email
+        config: {meta: {classification: confidential, pii: direct}}
+      - name: amount_sgd
+        data_tests:
+          - pct_rows_failing: {arguments: {condition: "amount_sgd < 0", max_pct: 0}}
+
+  - name: stg_network__usage_events
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+      - name: msisdn
+        config: {meta: {classification: confidential, pii: direct}}
+      - name: cell_id
+        config: {meta: {classification: internal, pii: quasi}}
+
+  - name: stg_catalogue__plans
+    columns:
+      - name: plan_code
+        data_tests: [not_null]
+
+  - name: stg_care__tickets
+    columns:
+      - name: ticket_id
+        data_tests: [unique, not_null]
+
+unit_tests:
+  - name: billing_days_past_due_uses_as_of_for_unpaid
+    description: Paid invoices measure due->paid; unpaid invoices measure due->as_of_date. Emails normalised.
+    model: stg_billing__invoices
+    overrides:
+      vars: {as_of_date: "2026-09-30"}
+    given:
+      - input: source('bronze', 'billing_invoices')
+        format: sql
+        rows: |
+          select 'I1' as invoice_id, 'BA100001' as billing_account_id, '659000' as msisdn, ' A@EX.COM ' as email,
+                 'MOB-LITE' as plan_code, cast('2026-08-01' as date) as invoice_month, 10.0 as amount_sgd,
+                 cast('2026-08-25' as date) as due_date, cast('2026-09-04' as date) as paid_date,
+                 cast('2026-09-01' as timestamp) as _ingested_at
+          union all
+          select 'I2', 'BA100002', '659001', 'b@ex.com', 'MOB-LITE', cast('2026-09-01' as date), 10.0,
+                 cast('2026-09-25' as date), cast(null as date), cast('2026-09-01' as timestamp)
+    expect:
+      rows:
+        - {invoice_id: I1, email: a@ex.com, days_past_due: 10, is_unpaid: false}
+        - {invoice_id: I2, email: b@ex.com, days_past_due: 5, is_unpaid: true}

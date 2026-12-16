@@ -1,0 +1,53 @@
+version: 2
+models:
+  - name: dim_customer
+    description: Conformed party dimension (SCD2). Contains PII - masked on Snowflake by tag policy.
+    config:
+      meta: {access_roles: [C360_ENGINEER]}
+    data_tests:
+      - scd2_no_overlap: {arguments: {key: party_id, valid_from: valid_from, valid_to: valid_to}}
+    columns:
+      - name: customer_sk
+        data_tests: [unique, not_null]
+      - name: first_name
+        config: {meta: {classification: confidential, pii: direct}}
+      - name: last_name
+        config: {meta: {classification: confidential, pii: direct}}
+      - name: email
+        config: {meta: {classification: confidential, pii: direct}}
+      - name: phone
+        config: {meta: {classification: confidential, pii: direct}}
+      - name: nric
+        config: {meta: {classification: restricted, pii: national_id}}
+      - name: date_of_birth
+        config: {meta: {classification: confidential, pii: quasi}}
+      - name: city
+        config: {meta: {classification: internal, pii: quasi}}
+  - name: dim_plan
+    columns:
+      - name: plan_sk
+        data_tests: [unique, not_null]
+  - name: fct_usage_daily
+    description: Daily usage per MSISDN / event type, incremental with a 3-day late-data window.
+    data_tests:
+      - pct_rows_failing: {arguments: {condition: "party_id is null", max_pct: 0.5}}
+    columns:
+      - name: msisdn
+        config: {meta: {classification: confidential, pii: direct}}
+  - name: fct_invoices
+    data_tests:
+      - pct_rows_failing: {arguments: {condition: "party_id is null", max_pct: 0.5}}
+    columns:
+      - name: invoice_id
+        data_tests: [unique, not_null]
+      - name: plan_code
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_plan'), field: plan_code}}
+  - name: fct_care_tickets
+    columns:
+      - name: ticket_id
+        data_tests: [unique, not_null]
+      - name: party_id
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_customer'), field: party_id}

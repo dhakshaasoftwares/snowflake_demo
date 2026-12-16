@@ -1,0 +1,23 @@
+# Data contract: producer = CRM platform team, consumer = DXP Data. Layout follows ODCS v3 conventions.
+apiVersion: v3.0.0
+kind: DataContract
+id: crm.customers
+name: CRM customers (change data capture)
+version: 1.1.0
+status: active
+domain: customer
+owner: {team: crm-platform, data_owner: head-of-consumer-crm, steward: customer-data-steward}
+ingestion: {pattern: cdc, landing: crm_cdc, envelope: debezium, ordering_key: lsn}
+sla: {freshness_hours: 1, max_reject_pct: 0.5}
+primaryKey: [customer_id]
+schema:
+  - {name: customer_id,   type: string, required: true, pattern: '^CRM\d{6}$', classification: internal}
+  - {name: first_name,    type: string, required: true, classification: confidential, pii: direct}
+  - {name: last_name,     type: string, required: true, classification: confidential, pii: direct}
+  - {name: email,         type: string, required: true, pattern: '^[^@\s]+@[^@\s]+$', classification: confidential, pii: direct}
+  - {name: phone,         type: string, required: false, classification: confidential, pii: direct}
+  - {name: nric,          type: string, required: false, classification: restricted, pii: national_id}
+  - {name: date_of_birth, type: date,   required: false, classification: confidential, pii: quasi}
+  - {name: segment,       type: string, required: true, allowed_values: [CONSUMER, SME], classification: internal}
+  - {name: city,          type: string, required: false, classification: internal, pii: quasi}
+  - {name: status,        type: string, required: true, allowed_values: [ACTIVE, SUSPENDED, TERMINATED], classification: internal}

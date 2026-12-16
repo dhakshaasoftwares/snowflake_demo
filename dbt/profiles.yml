@@ -1,0 +1,31 @@
+# Credentials only ever come from the environment (no secrets in git).
+c360:
+  target: "{{ env_var('DBT_TARGET', 'local') }}"
+  outputs:
+    local:   # DuckDB stand-in for Snowflake: CI and laptop runs, zero cost
+      type: duckdb
+      path: "{{ env_var('C360_DATA_DIR') }}/warehouse/c360.duckdb"
+      threads: 4
+      settings: {TimeZone: UTC}
+    snowflake:   # key-pair auth (recommended; works with MFA-enforced accounts)
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT', 'unset') }}"
+      user: "{{ env_var('SNOWFLAKE_USER', 'unset') }}"
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH', '') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'C360_TRANSFORMER') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'C360_TRANSFORM_WH') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'DXP_DEV') }}"
+      schema: GOLD
+      threads: 8
+      query_tag: dbt_c360
+    snowflake_password:   # trial fallback; use only if your user is not MFA-enforced
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT', 'unset') }}"
+      user: "{{ env_var('SNOWFLAKE_USER', 'unset') }}"
+      password: "{{ env_var('SNOWFLAKE_PASSWORD', '') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'C360_TRANSFORMER') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'C360_TRANSFORM_WH') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'DXP_DEV') }}"
+      schema: GOLD
+      threads: 8
+      query_tag: dbt_c360

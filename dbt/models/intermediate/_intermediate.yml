@@ -1,0 +1,35 @@
+version: 2
+models:
+  - name: int_customer_history
+    description: SCD2 customer history derived from the CRM CDC log.
+    data_tests:
+      - scd2_no_overlap: {arguments: {key: customer_id, valid_from: valid_from, valid_to: valid_to}}
+    columns:
+      - name: customer_version_sk
+        data_tests: [unique, not_null]
+      - name: first_name
+        config: {meta: {classification: confidential, pii: direct}}
+      - name: last_name
+        config: {meta: {classification: confidential, pii: direct}}
+      - name: email
+        config: {meta: {classification: confidential, pii: direct}}
+      - name: phone
+        config: {meta: {classification: confidential, pii: direct}}
+      - name: nric
+        config: {meta: {classification: restricted, pii: national_id}}
+      - name: date_of_birth
+        config: {meta: {classification: confidential, pii: quasi}}
+      - name: city
+        config: {meta: {classification: internal, pii: quasi}}
+  - name: int_party_xref
+    description: Party cross-reference (CRM customer <-> billing account <-> MSISDN) with match rule lineage.
+    columns:
+      - name: party_id
+        data_tests: [not_null]
+      - name: billing_account_id
+        data_tests: [unique]
+      - name: msisdn
+        config: {meta: {classification: confidential, pii: direct}}
+      - name: match_rule
+        data_tests:
+          - accepted_values: {arguments: {values: ['EMAIL_EXACT', 'MSISDN_PHONE']}}

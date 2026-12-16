@@ -1,0 +1,61 @@
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      snowflake:
+        description: Also build on Snowflake (needs repo secrets)
+        type: boolean
+        default: false
+
+jobs:
+  pipeline:
+    name: contracts, ingestion, dbt, ML, governance (DuckDB)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt
+      - run: python -m pytest
+        env: {PYTHONPATH: src}
+
+  dags:
+    name: Airflow DAG integrity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: |
+          pip install "apache-airflow==3.1.8" pytest pyyaml \
+            --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-3.1.8/constraints-3.12.txt"
+      - run: python -m pytest tests/test_dags.py
+        env: {PYTHONPATH: src}
+
+  snowflake:
+    name: dbt build on Snowflake (manual)
+    if: github.event_name == 'workflow_dispatch' && inputs.snowflake
+    needs: pipeline
+    runs-on: ubuntu-latest
+    env:
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+      SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
+      SNOWFLAKE_PRIVATE_KEY_PATH: /tmp/sf_key.p8
+      C360_DATA_DIR: ${{ github.workspace }}/data
+      DBT_PROFILES_DIR: ${{ github.workspace }}/dbt
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt -r requirements-snowflake.txt
+      - run: echo "${{ secrets.SNOWFLAKE_PRIVATE_KEY }}" > /tmp/sf_key.p8
+      - run: python -m c360.pipeline generate && python -m c360.pipeline ingest
+      - run: SNOWFLAKE_ROLE=C360_LOADER SNOWFLAKE_WAREHOUSE=C360_LOAD_WH python -m c360.snowflake_loader
+      - run: cd dbt && dbt build --target snowflake

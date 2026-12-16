@@ -1,0 +1,41 @@
+version: 2
+
+# Bronze = contract-validated landing tables.
+#   local     : Parquet files written by src/c360/ingest/* (read in place via external_location)
+#   snowflake : DXP_<ENV>.BRONZE.* tables loaded by Snowpipe / COPY (snowflake/03_ingestion.sql)
+sources:
+  - name: bronze
+    schema: bronze
+    database: "{{ target.database if target.type == 'snowflake' else none }}"
+    config:
+      loaded_at_field: _ingested_at
+      freshness:
+        warn_after: {count: 26, period: hour}
+      meta:
+        external_location: "read_parquet('{{ env_var('C360_DATA_DIR', 'data') }}/bronze/{name}/**/*.parquet', union_by_name=true, hive_partitioning=false)"
+    tables:
+      - name: crm_customers_cdc
+        description: Debezium change log of CRM customers (contract crm.customers).
+        config: {meta: {contract: crm.customers, ingestion_pattern: cdc, owner: crm-platform}}
+      - name: billing_invoices
+        description: Monthly billing invoice files (contract billing.invoices).
+        config: {meta: {contract: billing.invoices, ingestion_pattern: file, owner: billing-ops}}
+      - name: usage_events
+        description: Mediated network usage events / CDRs (contract network.usage_events).
+        config: {meta: {contract: network.usage_events, ingestion_pattern: streaming, owner: network-mediation}}
+      - name: product_plans
+        description: Product catalogue plans, incremental API (contract catalogue.plans).
+        config: {meta: {contract: catalogue.plans, ingestion_pattern: api_incremental, owner: product-catalogue}}
+      - name: care_tickets
+        description: Customer care tickets, incremental API (contract care.tickets).
+        config: {meta: {contract: care.tickets, ingestion_pattern: api_incremental, owner: customer-care-platform}}
+
+  - name: ops
+    schema: ops_raw
+    database: "{{ target.database if target.type == 'snowflake' else none }}"
+    tables:
+      - name: ingestion_runs
+        description: One row per ingestion run (pipeline observability).
+        config:
+          meta:
+            external_location: "read_json_auto('{{ env_var('C360_DATA_DIR', 'data') }}/artifacts/ingestion_runs.jsonl')"

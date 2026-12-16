@@ -1,0 +1,15 @@
+version: 2
+models:
+  - name: ml_churn_features
+    description: Point-in-time churn feature set (no direct PII). Consumed by src/c360/ml/train_churn.py / SageMaker.
+    config:
+      meta:
+        access_roles: [C360_DATA_SCIENTIST]
+        responsible_ai: {pii_free: true, point_in_time: feature_cutoff_date, fairness_attribute: segment}
+    columns:
+      - name: party_id
+        data_tests: [unique, not_null]
+      - name: label_churned
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [0, 1], quote: false}}

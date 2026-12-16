@@ -1,0 +1,19 @@
+# Local Airflow 3 for the C360 DAGs (single-container `airflow standalone`; not a production topology).
+# Production: MWAA or Astronomer, KubernetesExecutor/CeleryExecutor, secrets in AWS Secrets Manager.
+services:
+  airflow:
+    build: {context: .., dockerfile: orchestration/Dockerfile}
+    command: standalone
+    ports: ["8080:8080"]
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/c360/orchestration/dags
+      PYTHONPATH: /opt/c360/src
+      C360_DATA_DIR: /opt/c360/data
+      DBT_PROFILES_DIR: /opt/c360/dbt
+      AIRFLOW_VAR_C360_TARGET: local          # set to snowflake to run against your trial account
+      SNOWFLAKE_ACCOUNT: ${SNOWFLAKE_ACCOUNT:-}
+      SNOWFLAKE_USER: ${SNOWFLAKE_USER:-}
+      SNOWFLAKE_PRIVATE_KEY_PATH: /opt/c360/.keys/c360_rsa_key.p8
+    volumes:
+      - ..:/opt/c360

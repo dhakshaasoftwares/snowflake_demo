@@ -1,0 +1,6 @@
+version: 2
+groups:
+  - name: customer_domain
+    owner:
+      name: DXP Data - Customer domain
+      email: dxp-data-customer@example.com

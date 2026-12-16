@@ -1,0 +1,80 @@
+version: 2
+# Semantic layer: governed metric definitions so BI tools, notebooks and LLM agents compute
+# "ARPU" or "late payment rate" the same way (semantic grounding for AI / text-to-SQL).
+# The Snowflake-native equivalent for Cortex Analyst is snowflake/semantic_model_c360.yaml.
+models:
+  - name: metricflow_time_spine
+    time_spine:
+      standard_granularity_column: date_day
+    columns:
+      - name: date_day
+        granularity: day
+
+semantic_models:
+  - name: invoices
+    description: Billing invoices conformed to party.
+    model: ref('fct_invoices')
+    defaults: {agg_time_dimension: invoice_month}
+    entities:
+      - {name: invoice, type: primary, expr: invoice_id}
+      - {name: party, type: foreign, expr: party_id}
+    dimensions:
+      - {name: invoice_month, type: time, type_params: {time_granularity: month}}
+      - {name: plan_code, type: categorical}
+      - {name: is_late, type: categorical}
+    measures:
+      - {name: revenue_sgd, agg: sum, expr: amount_sgd}
+      - {name: invoice_count, agg: count, expr: invoice_id}
+      - {name: late_invoice_count, agg: sum, expr: "case when is_late then 1 else 0 end"}
+      - {name: billed_parties, agg: count_distinct, expr: party_id}
+
+  - name: usage
+    description: Daily network usage.
+    model: ref('fct_usage_daily')
+    primary_entity: usage_day
+    defaults: {agg_time_dimension: event_date}
+    entities:
+      - {name: party, type: foreign, expr: party_id}
+    dimensions:
+      - {name: event_date, type: time, type_params: {time_granularity: day}}
+      - {name: event_type, type: categorical}
+    measures:
+      - {name: data_volume_mb, agg: sum, expr: volume_mb}
+      - {name: voice_seconds, agg: sum, expr: duration_s}
+
+metrics:
+  - name: revenue
+    label: Revenue (SGD)
+    type: simple
+    type_params: {measure: revenue_sgd}
+  - name: arpu
+    label: ARPU (SGD per billed customer)
+    description: Average revenue per billed party in the period.
+    type: ratio
+    type_params: {numerator: revenue, denominator: billed_parties}
+  - name: billed_parties
+    label: Billed customers
+    type: simple
+    type_params: {measure: billed_parties}
+  - name: late_payment_rate
+    label: Late payment rate
+    type: ratio
+    type_params: {numerator: late_invoices, denominator: invoices}
+  - name: late_invoices
+    label: Late invoices
+    type: simple
+    type_params: {measure: late_invoice_count}
+  - name: invoices
+    label: Invoices
+    type: simple
+    type_params: {measure: invoice_count}
+  - name: data_volume_gb
+    label: Data volume (GB)
+    type: derived
+    type_params:
+      expr: data_mb / 1024
+      metrics: [{name: data_volume_mb_metric, alias: data_mb}]
+  - name: data_volume_mb_metric
+    label: Data volume (MB)
+    type: simple
+    type_params: {measure: data_volume_mb}

@@ -1,0 +1,19 @@
+apiVersion: v3.0.0
+kind: DataContract
+id: network.usage_events
+name: Network usage events (mediated CDR stream)
+version: 1.0.0
+status: active
+domain: network
+owner: {team: network-mediation, data_owner: head-of-network-analytics, steward: network-data-steward}
+ingestion: {pattern: streaming, landing: usage_stream, format: jsonl, delivery: at_least_once, dedupe_key: event_id, watermark: 2 days}
+sla: {freshness_minutes: 15, max_reject_pct: 0.1}
+primaryKey: [event_id]
+schema:
+  - {name: event_id,   type: string,    required: true, classification: internal}
+  - {name: msisdn,     type: string,    required: true, classification: confidential, pii: direct}
+  - {name: event_type, type: string,    required: true, allowed_values: [DATA, VOICE, SMS, ROAMING_DATA], classification: internal}
+  - {name: event_ts,   type: timestamp, required: true, classification: internal}
+  - {name: volume_mb,  type: number,    required: true, min: 0, classification: internal}
+  - {name: duration_s, type: integer,   required: true, min: 0, classification: internal}
+  - {name: cell_id,    type: string,    required: false, classification: internal, pii: quasi}

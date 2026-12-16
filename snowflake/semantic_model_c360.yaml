@@ -1,0 +1,36 @@
+# Cortex Analyst semantic model (semantic grounding for natural-language questions over C360).
+# Same metric definitions as dbt/models/semantic/_semantic.yml: one definition of ARPU everywhere.
+name: c360
+description: Telco Customer 360 - profile, revenue and churn risk for DXP Data.
+tables:
+  - name: customer_profile
+    description: One row per customer (resolved party). PII columns are masked unless the user holds C360_PII_READER.
+    base_table: {database: DXP_DEV, schema: C360, table: C360_CUSTOMER_PROFILE}
+    primary_key: {columns: [party_id]}
+    dimensions:
+      - {name: segment, expr: segment, data_type: varchar, description: CONSUMER or SME, sample_values: [CONSUMER, SME]}
+      - {name: city, expr: city, data_type: varchar}
+      - {name: age_band, expr: age_band, data_type: varchar, sample_values: ['18-29', '30-44', '45-59', '60+']}
+      - {name: customer_status, expr: customer_status, data_type: varchar, sample_values: [ACTIVE, TERMINATED]}
+      - {name: current_plan_code, expr: current_plan_code, data_type: varchar, synonyms: [plan, tariff],
+         sample_values: [MOB-LITE, MOB-PLUS, MOB-MAX, SME-PRO]}
+      - {name: churn_risk_band, expr: churn_risk_band, data_type: varchar, synonyms: [risk, churn risk],
+         sample_values: [LOW, MEDIUM, HIGH]}
+    facts:
+      - {name: arpu_3m_sgd, expr: arpu_3m_sgd, data_type: number, description: Average monthly invoice over last 3 months (SGD)}
+      - {name: data_mb_30d, expr: data_mb_30d, data_type: number}
+      - {name: tenure_days, expr: tenure_days, data_type: number}
+      - {name: tickets_90d, expr: tickets_90d, data_type: number}
+      - {name: late_payment_ratio, expr: late_payment_ratio, data_type: number}
+    metrics:
+      - {name: customers, expr: COUNT(DISTINCT party_id), description: Number of customers}
+      - {name: avg_arpu_sgd, expr: AVG(arpu_3m_sgd), synonyms: [ARPU, average revenue per user]}
+      - {name: high_risk_share, expr: AVG(IFF(churn_risk_band = 'HIGH', 1, 0)), description: Share of customers in HIGH churn risk}
+    filters:
+      - {name: active_only, expr: "customer_status = 'ACTIVE'", synonyms: [active customers, current customers]}
+verified_queries:
+  - name: arpu_by_plan
+    question: What is the ARPU by plan for active customers?
+    sql: |
+      SELECT current_plan_code, AVG(arpu_3m_sgd) AS arpu_sgd
+      FROM __customer_profile WHERE customer_status = 'ACTIVE' GROUP BY 1 ORDER BY 2 DESC

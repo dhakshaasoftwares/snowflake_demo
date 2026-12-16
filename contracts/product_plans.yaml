@@ -1,0 +1,18 @@
+apiVersion: v3.0.0
+kind: DataContract
+id: catalogue.plans
+name: Product catalogue plans (REST API)
+version: 1.0.0
+status: active
+domain: product
+owner: {team: product-catalogue, data_owner: head-of-mobile-products, steward: product-data-steward}
+ingestion: {pattern: api_incremental, landing: api/plans, cursor: updated_at}
+sla: {freshness_hours: 24, max_reject_pct: 0}
+primaryKey: [plan_code, updated_at]
+schema:
+  - {name: plan_code,         type: string,    required: true, classification: public}
+  - {name: plan_name,         type: string,    required: true, classification: public}
+  - {name: monthly_fee_sgd,   type: number,    required: true, min: 0, classification: public}
+  - {name: data_allowance_gb, type: integer,   required: true, min: 0, classification: public}
+  - {name: is_5g,             type: boolean,   required: true, classification: public}
+  - {name: updated_at,        type: timestamp, required: true, classification: public}

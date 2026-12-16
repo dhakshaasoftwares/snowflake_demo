@@ -1,0 +1,20 @@
+apiVersion: v3.0.0
+kind: DataContract
+id: care.tickets
+name: Customer care tickets (REST API)
+version: 1.0.0
+status: active
+domain: care
+owner: {team: customer-care-platform, data_owner: head-of-customer-care, steward: care-data-steward}
+ingestion: {pattern: api_incremental, landing: api/tickets, cursor: updated_at}
+sla: {freshness_hours: 4, max_reject_pct: 0.5}
+primaryKey: [ticket_id]
+schema:
+  - {name: ticket_id,   type: string,    required: true, classification: internal}
+  - {name: customer_id, type: string,    required: true, pattern: '^CRM\d{6}$', classification: internal}
+  - {name: category,    type: string,    required: true, allowed_values: [BILLING, NETWORK, DEVICE, PLAN_CHANGE, ROAMING], classification: internal}
+  - {name: channel,     type: string,    required: true, allowed_values: [APP, CALL, STORE, CHAT], classification: internal}
+  - {name: opened_at,   type: timestamp, required: true, classification: internal}
+  - {name: resolved_at, type: timestamp, required: false, classification: internal}
+  - {name: csat,        type: integer,   required: false, min: 1, max: 5, classification: internal}
+  - {name: updated_at,  type: timestamp, required: true, classification: internal}

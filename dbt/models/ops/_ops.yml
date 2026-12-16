@@ -1,0 +1,10 @@
+version: 2
+models:
+  - name: ops_ingestion_runs
+    description: Ingestion run log (rows in/out/rejected per run) for DataOps dashboards and alerting.
+    columns:
+      - name: run_id
+        data_tests: [unique, not_null]
+      - name: status
+        data_tests:
+          - accepted_values: {arguments: {values: ['SUCCESS']}, config: {severity: warn}}

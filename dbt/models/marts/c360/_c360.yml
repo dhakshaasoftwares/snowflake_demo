@@ -1,0 +1,80 @@
+version: 2
+models:
+  - name: c360_customer_profile
+    description: >
+      Published C360 data product. One row per resolved party. Contract: contracts/c360_customer_profile.yaml.
+      PII (email, full_name) is masked for every role except C360_PII_READER via tag-based masking.
+      churn_risk_band is the v1 explainable rule score; the ML score is served in ML.CHURN_SCORES.
+    latest_version: 1
+    versions:
+      - v: 1
+        config: {alias: c360_customer_profile}   # stable physical name; a v2 would run in parallel as _v2
+    config:
+      contract: {enforced: true}
+      meta:
+        owner: dxp-data
+        data_product: c360_customer_profile
+        sla: {freshness_hours: 26}
+        access_roles: [C360_ANALYST, C360_DATA_SCIENTIST, C360_SME_PARTNER_ANALYST]
+        row_access_policy: {name: GOVERNANCE.POLICIES.RAP_CUSTOMER_SEGMENT, columns: [segment]}
+    data_tests:
+      - pct_rows_failing: {arguments: {condition: "current_plan_code is null", max_pct: 1}}
+    columns:
+      - name: party_id
+        data_type: varchar
+        constraints: [{type: not_null}, {type: primary_key, warn_unenforced: false}]
+        data_tests: [unique]
+      - name: crm_customer_id
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: email
+        data_type: varchar
+        config: {meta: {classification: confidential, pii: direct}}
+      - name: full_name
+        data_type: varchar
+        config: {meta: {classification: confidential, pii: direct}}
+      - name: segment
+        data_type: varchar
+        data_tests:
+          - accepted_values: {arguments: {values: ['CONSUMER', 'SME']}}
+      - name: city
+        data_type: varchar
+        config: {meta: {classification: internal, pii: quasi}}
+      - name: age_band
+        data_type: varchar
+      - name: customer_status
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: tenure_days
+        data_type: integer
+      - name: current_plan_code
+        data_type: varchar
+      - name: arpu_3m_sgd
+        data_type: double
+      - name: data_mb_30d
+        data_type: double
+      - name: late_payment_ratio
+        data_type: double
+      - name: tickets_90d
+        data_type: integer
+      - name: avg_csat_90d
+        data_type: double
+      - name: churn_risk_band
+        data_type: varchar
+        constraints: [{type: not_null}]
+        data_tests:
+          - accepted_values: {arguments: {values: ['LOW', 'MEDIUM', 'HIGH']}}
+
+exposures:
+  - name: churn_retention_dashboard
+    type: dashboard
+    maturity: medium
+    owner: {name: BI & Analytics, email: bi@example.com}
+    description: Retention team dashboard (Tableau/Power BI/Streamlit) on the C360 profile.
+    depends_on: [ref('c360_customer_profile')]
+  - name: churn_model_sagemaker
+    type: ml
+    maturity: medium
+    owner: {name: Data Science, email: ds@example.com}
+    description: Churn propensity model trained on ml_churn_features (src/c360/ml/train_churn.py).
+    depends_on: [ref('ml_churn_features')]
