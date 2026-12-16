@@ -40,7 +40,11 @@ def normalise_account(raw: str) -> str:
     return a
 
 
-def connect():
+_DEFAULT = object()
+
+
+def connect(role=_DEFAULT):
+    """role=None logs in with the user's default role (used by --check to diagnose role errors)."""
     import snowflake.connector
 
     for var in ("SNOWFLAKE_ACCOUNT", "SNOWFLAKE_USER"):
@@ -48,11 +52,13 @@ def connect():
             raise SystemExit(f"{var} is not set (did you run: set -a; source .env; set +a ?)")
     kwargs = dict(
         account=normalise_account(_env("SNOWFLAKE_ACCOUNT")), user=_env("SNOWFLAKE_USER"),
-        role=_env("SNOWFLAKE_ROLE", "C360_LOADER"),
+        role=_env("SNOWFLAKE_ROLE", "C360_LOADER") if role is _DEFAULT else role,
         warehouse=_env("SNOWFLAKE_WAREHOUSE", "C360_LOAD_WH"),
         database=_env("SNOWFLAKE_DATABASE", "DXP_DEV"),
         session_parameters={"QUERY_TAG": "c360_loader", "TIMEZONE": "UTC"},
     )
+    if kwargs["role"] is None:
+        kwargs.pop("role")
     if _env("SNOWFLAKE_PRIVATE_KEY_PATH"):
         kwargs["private_key_file"] = os.path.expanduser(_env("SNOWFLAKE_PRIVATE_KEY_PATH"))
     elif _env("SNOWFLAKE_PASSWORD"):
@@ -108,13 +114,38 @@ def load_bronze(p: Paths | None = None) -> dict:
 
 
 def check() -> None:
-    """Print who/what the session is, to confirm credentials before loading anything."""
+    """Confirm credentials before loading anything; on a role error, show which roles ARE usable."""
+    import json
+
+    from snowflake.connector.errors import DatabaseError
+
+    wanted = _env("SNOWFLAKE_ROLE", "C360_LOADER")
     print(f"connecting to https://{normalise_account(_env('SNOWFLAKE_ACCOUNT') or '')}.snowflakecomputing.com "
-          f"as {_env('SNOWFLAKE_USER')} ...")
-    with connect() as con, con.cursor() as cur:
-        cur.execute("select current_account(), current_user(), current_role(), current_warehouse(), current_database()")
-        acct, user, role, wh, db = cur.fetchone()
-        print(f"OK  account={acct} user={user} role={role} warehouse={wh} database={db}")
+          f"as {_env('SNOWFLAKE_USER')} with role {wanted} ...")
+    try:
+        with connect() as con, con.cursor() as cur:
+            cur.execute("select current_account(), current_user(), current_role(), current_warehouse(), current_database()")
+            acct, user, role, wh, db = cur.fetchone()
+            print(f"OK  account={acct} user={user} role={role} warehouse={wh} database={db}")
+            return
+    except DatabaseError as exc:
+        if "390189" not in str(exc):
+            raise
+        print(f"\nRole {wanted} was refused. Logging in WITHOUT a role to see what this login may use ...")
+    with connect(role=None) as con, con.cursor() as cur:
+        cur.execute("select current_user(), current_role(), current_available_roles()")
+        user, role, available = cur.fetchone()
+        roles = sorted(json.loads(available))
+        print(f"OK  user={user} default/token role={role}")
+        print(f"    roles usable by this login: {', '.join(roles)}")
+        c360 = [r for r in roles if r.startswith("C360_")]
+        if not c360:
+            print("\nNo C360_* roles are usable. Either:")
+            print("  * the setup scripts have not been run / did not grant roles to this user -> run")
+            print("    snowflake/00_platform_bootstrap.sql in a SQL worksheet with Run All; or")
+            print(f"  * the access token is restricted to {role}. Use that role for everything:")
+            print(f"      add to .env:  SF_LOADER_ROLE={role}  and  SF_TRANSFORM_ROLE={role}")
+            print("    or generate a new token that allows any of your roles.")
 
 
 if __name__ == "__main__":
