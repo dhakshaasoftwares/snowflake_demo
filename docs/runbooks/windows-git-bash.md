@@ -1,5 +1,8 @@
 # Running on Windows with Git Bash
 
+> **Shortcut:** `export C360_STREAM_ENGINE=pandas` runs the streaming step without Spark/Java/winutils
+> (same checkpoint, quarantine and dedupe behaviour). Everything else in the pipeline needs no JVM.
+
 Recommended: **WSL (Ubuntu)** avoids every Windows-specific issue below (`wsl --install -d Ubuntu`).
 Git Bash also works if you follow these steps.
 
@@ -49,6 +52,7 @@ pip install -e ".[dev,snowflake]"
 | `Python was not found; run without arguments to install from the Microsoft Store` | Disable the App execution aliases (step 1), reopen Git Bash |
 | `HADOOP_HOME and hadoop.home.dir are unset` / `UnsatisfiedLinkError ... NativeIO$Windows` | winutils.exe + hadoop.dll in `C:\hadoop\bin`, and the export line above |
 | `JAVA_HOME is not set` | `export JAVA_HOME="/c/Program Files/Eclipse Adoptium/jdk-17..."` (your exact folder) |
+| `PythonUtils.getPythonAuthSocketTimeout does not exist in the JVM` | `SPARK_HOME` points at another Spark: `unset SPARK_HOME` (or use `C360_STREAM_ENGINE=pandas`) |
 | `Python worker failed to connect back` | `export PYSPARK_PYTHON=python` |
 | `SSL certificate problem: unable to get local issuer certificate` (curl/pip/Snowflake) or a 404 from Snowflake login | Your network or antivirus inspects HTTPS. See below |
 

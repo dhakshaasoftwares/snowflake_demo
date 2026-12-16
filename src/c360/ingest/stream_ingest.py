@@ -13,9 +13,14 @@ Local run uses trigger(availableNow=True) over a folder; in AWS the same code re
 """
 from __future__ import annotations
 
+import json
+import os
+
+import pandas as pd
+
 from c360.config import Paths
-from c360.contracts import load_contract, spark_ddl, spark_reject_reason_expr
-from c360.ingest.common import run_log
+from c360.contracts import load_contract, spark_ddl, spark_reject_reason_expr, validate
+from c360.ingest.common import JsonState, run_log
 
 DATASET = "usage_events"
 
@@ -31,7 +36,65 @@ def spark_session(app: str = "c360-stream"):
             .getOrCreate())
 
 
-def ingest_usage_stream(p: Paths, max_files_per_trigger: int = 2) -> dict:
+def ingest_usage_stream(p: Paths, max_files_per_trigger: int = 2, engine: str | None = None) -> dict:
+    """engine: 'spark' (default) or 'pandas' (no JVM; same semantics). Env: C360_STREAM_ENGINE."""
+    engine = (engine or os.environ.get("C360_STREAM_ENGINE", "spark")).lower()
+    if engine == "pandas":
+        return _ingest_usage_stream_pandas(p, max_files_per_trigger)
+    try:
+        return _ingest_usage_stream_spark(p, max_files_per_trigger)
+    except Exception as exc:
+        if "does not exist in the JVM" in str(exc) or "JAVA_HOME" in str(exc) or "Java gateway" in str(exc):
+            raise RuntimeError(
+                "Spark could not start. Usual causes: SPARK_HOME points at another Spark install "
+                "(run: unset SPARK_HOME), Java 17 missing, or winutils missing on Windows. "
+                "To run without Spark: export C360_STREAM_ENGINE=pandas") from exc
+        raise
+
+
+def _ingest_usage_stream_pandas(p: Paths, max_files_per_trigger: int) -> dict:
+    """Same contract as the Spark path, for machines without a working JVM:
+    file-level checkpoint, micro-batches, contract quarantine, in-batch dedupe, idempotent batch folders."""
+    contract = load_contract("network.usage_events")
+    state = JsonState(p, "checkpoint_usage_events_pandas")
+    ckpt = state.read() or {"files": [], "next_batch_id": 0}
+    with run_log(p, contract, "streaming") as rec:
+        rec.extra["engine"] = "pandas"
+        new_files = [f for f in sorted((p.landing / "usage_stream").glob("*.jsonl")) if f.name not in ckpt["files"]]
+        batches = 0
+        for i in range(0, len(new_files), max_files_per_trigger):
+            group = new_files[i:i + max_files_per_trigger]
+            batch_id = ckpt["next_batch_id"]
+            rows = []
+            for f in group:
+                for line in f.read_text().splitlines():
+                    if line.strip():
+                        rows.append({**json.loads(line), "_source": f.as_posix()})
+            df = pd.DataFrame(rows)
+            valid, rejected = validate(df, contract, passthrough=["_source"], check_primary_key=False)
+            good = valid.drop_duplicates(subset=["event_id"]).copy()
+            good["_run_id"] = rec.run_id
+            good["_contract_version"] = contract.version
+            good["_ingested_at"] = pd.Timestamp.now(tz="UTC")
+            good["_batch_id"] = batch_id
+            out = p.bronze / DATASET / f"batch_id={batch_id:06d}"
+            out.mkdir(parents=True, exist_ok=True)
+            good.to_parquet(out / "part-0.parquet", index=False)  # overwrite = idempotent replay
+            if not rejected.empty:
+                q = p.quarantine / DATASET / f"batch_id={batch_id:06d}"
+                q.mkdir(parents=True, exist_ok=True)
+                rejected.astype("string").to_parquet(q / "part-0.parquet", index=False)
+            rec.rows_read += len(df)
+            rec.rows_loaded += len(good)
+            rec.rows_rejected += len(rejected)
+            batches += 1
+            ckpt = {"files": ckpt["files"] + [f.name for f in group], "next_batch_id": batch_id + 1}
+            state.write(ckpt)  # commit offsets only after the batch is written
+        rec.units_processed = batches
+        return {"micro_batches": batches, "loaded": rec.rows_loaded, "rejected": rec.rows_rejected}
+
+
+def _ingest_usage_stream_spark(p: Paths, max_files_per_trigger: int = 2) -> dict:
     from pyspark.sql import functions as F
 
     contract = load_contract("network.usage_events")

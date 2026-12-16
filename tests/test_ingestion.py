@@ -45,9 +45,13 @@ def test_cdc_keeps_every_event_for_replay(paths):
     assert ingest_crm_cdc(paths)["files"] == 0
 
 
-def test_stream_quarantines_dedupes_and_checkpoints(paths):
+import pytest
+
+
+@pytest.mark.parametrize("engine", ["spark", "pandas"])
+def test_stream_quarantines_dedupes_and_checkpoints(paths, engine):
     counts = generate_all(paths, n_customers=120)
-    out = ingest_usage_stream(paths)
+    out = ingest_usage_stream(paths, engine=engine)
     assert out["micro_batches"] >= 2
     assert out["rejected"] == 2
     bronze = pd.read_parquet(paths.bronze / "usage_events")
@@ -55,4 +59,4 @@ def test_stream_quarantines_dedupes_and_checkpoints(paths):
     assert bronze["event_id"].nunique() == counts["usage_events"]
     q = pd.read_parquet(paths.quarantine / "usage_events")
     assert sorted(q["event_id"]) == ["EVBAD0001", "EVBAD0002"]
-    assert ingest_usage_stream(paths)["micro_batches"] == 0      # checkpoint: nothing re-read
+    assert ingest_usage_stream(paths, engine=engine)["micro_batches"] == 0   # checkpoint: nothing re-read
