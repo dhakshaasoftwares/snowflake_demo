@@ -7,6 +7,7 @@ Trial-friendly stand-in for the production path (S3 landing -> Snowpipe auto-ing
 
 Credentials come only from env vars (SNOWFLAKE_ACCOUNT, SNOWFLAKE_USER, SNOWFLAKE_PASSWORD or
 SNOWFLAKE_PRIVATE_KEY_PATH, SNOWFLAKE_ROLE, SNOWFLAKE_WAREHOUSE, SNOWFLAKE_DATABASE).
+SNOWFLAKE_PASSWORD may hold a programmatic access token (PAT): Snowflake accepts it in place of a password.
 Requires: pip install snowflake-connector-python
 """
 from __future__ import annotations
@@ -29,9 +30,11 @@ def connect():
         session_parameters={"QUERY_TAG": "c360_loader", "TIMEZONE": "UTC"},
     )
     if os.environ.get("SNOWFLAKE_PRIVATE_KEY_PATH"):
-        kwargs["private_key_file"] = os.environ["SNOWFLAKE_PRIVATE_KEY_PATH"]
+        kwargs["private_key_file"] = os.path.expanduser(os.environ["SNOWFLAKE_PRIVATE_KEY_PATH"])
+    elif os.environ.get("SNOWFLAKE_PASSWORD"):
+        kwargs["password"] = os.environ["SNOWFLAKE_PASSWORD"]  # password or access token (PAT)
     else:
-        kwargs["password"] = os.environ["SNOWFLAKE_PASSWORD"]
+        raise SystemExit("Set SNOWFLAKE_PRIVATE_KEY_PATH (key-pair) or SNOWFLAKE_PASSWORD (password / access token)")
     return snowflake.connector.connect(**kwargs)
 
 
@@ -80,5 +83,15 @@ def load_bronze(p: Paths | None = None) -> dict:
     return out
 
 
+def check() -> None:
+    """Print who/what the session is, to confirm credentials before loading anything."""
+    with connect() as con, con.cursor() as cur:
+        cur.execute("select current_account(), current_user(), current_role(), current_warehouse(), current_database()")
+        acct, user, role, wh, db = cur.fetchone()
+        print(f"OK  account={acct} user={user} role={role} warehouse={wh} database={db}")
+
+
 if __name__ == "__main__":
-    print(load_bronze())
+    import sys
+
+    check() if "--check" in sys.argv else print(load_bronze())

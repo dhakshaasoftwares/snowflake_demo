@@ -2,7 +2,7 @@ PY        ?= python
 export C360_DATA_DIR ?= $(CURDIR)/data
 export DBT_PROFILES_DIR := $(CURDIR)/dbt
 
-.PHONY: setup run test ingest transform ml docs snowflake-load snowflake-build snowflake-run airflow-up clean
+.PHONY: setup run test ingest transform ml docs snowflake-check snowflake-load snowflake-build snowflake-run airflow-up clean
 
 setup:            ## create venv-independent install (run inside your venv)
 	$(PY) -m pip install -e ".[dev]"
@@ -25,11 +25,20 @@ docs:             ## dbt docs site with lineage graph on http://localhost:8080
 	cd dbt && dbt docs generate && dbt docs serve --port 8080
 
 # ---- Snowflake trial (after running snowflake/00 and 01 in a worksheet) ----
-snowflake-load:   ## PUT + COPY bronze parquet into DXP_DEV.BRONZE (role C360_LOADER)
-	SNOWFLAKE_ROLE=C360_LOADER SNOWFLAKE_WAREHOUSE=C360_LOAD_WH $(PY) -m c360.snowflake_loader
+# Auth: SF_TARGET=snowflake (key-pair) or SF_TARGET=snowflake_password (password OR access token / PAT).
+# If your access token is restricted to one role, set SF_LOADER_ROLE and SF_TRANSFORM_ROLE to that role.
+SF_TARGET         ?= snowflake
+SF_LOADER_ROLE    ?= C360_LOADER
+SF_TRANSFORM_ROLE ?= C360_TRANSFORMER
 
-snowflake-build:  ## dbt build on Snowflake (role C360_TRANSFORMER): tags, masking, row access, grants applied
-	cd dbt && dbt build --target snowflake
+snowflake-check:  ## test the connection with the current .env
+	SNOWFLAKE_ROLE=$(SF_TRANSFORM_ROLE) $(PY) -m c360.snowflake_loader --check
+
+snowflake-load:   ## PUT + COPY bronze parquet into DXP_DEV.BRONZE
+	SNOWFLAKE_ROLE=$(SF_LOADER_ROLE) SNOWFLAKE_WAREHOUSE=C360_LOAD_WH $(PY) -m c360.snowflake_loader
+
+snowflake-build:  ## dbt build on Snowflake: tags, masking, row access, grants applied
+	cd dbt && SNOWFLAKE_ROLE=$(SF_TRANSFORM_ROLE) dbt build --target $(SF_TARGET)
 
 snowflake-run: snowflake-load snowflake-build
 

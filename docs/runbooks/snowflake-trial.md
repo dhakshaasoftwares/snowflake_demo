@@ -11,16 +11,28 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev,snowflake]"
 ```
 
-## 1. Key-pair auth for the service user (recommended; works with MFA-enforced accounts)
+## 1. Choose how the pipeline logs in
+
+Snowflake never gives you a private key. Pick **one** option.
+
+### Option A: programmatic access token (PAT), the simplest
+1. Snowsight: your name (bottom-left) > **Settings** > **Authentication** > **Programmatic access tokens** > **Generate new token**.
+2. For the role, pick **ACCOUNTADMIN** (simplest for a trial) or "any role" if offered. Copy the token; it is shown once.
+3. In `.env`: `SNOWFLAKE_PASSWORD=<token>` and `SF_TARGET=snowflake_password`.
+4. If the token is restricted to one role (e.g. ACCOUNTADMIN), add `SF_LOADER_ROLE=ACCOUNTADMIN` and `SF_TRANSFORM_ROLE=ACCOUNTADMIN` to `.env`.
+   Masking will then show clear text for you, because that role inherits `C360_PII_READER`. Check masking in a worksheet with `USE ROLE C360_ANALYST`.
+
+### Option B: key-pair (best for CI and service users)
 ```bash
 mkdir -p ~/.snowflake
 openssl genrsa 2048 | openssl pkcs8 -topk8 -inform PEM -out ~/.snowflake/c360_rsa_key.p8 -nocrypt
 openssl rsa -in ~/.snowflake/c360_rsa_key.p8 -pubout -out ~/.snowflake/c360_rsa_key.pub
 ```
-In a worksheet, paste the public key body without the header and footer lines:
+Paste the **public** key body (without the BEGIN/END lines) in a worksheet:
 ```sql
 ALTER USER <YOUR_USER> SET RSA_PUBLIC_KEY = 'MIIBIjANBgkq...';
 ```
+In `.env`: `SNOWFLAKE_PRIVATE_KEY_PATH=~/.snowflake/c360_rsa_key.p8` and `SF_TARGET=snowflake`. Never commit the `.p8` file (it is git-ignored).
 
 ## 2. Bootstrap the platform (worksheet, as ACCOUNTADMIN)
 Run `snowflake/00_platform_bootstrap.sql`, then `snowflake/01_governance.sql`.
@@ -36,6 +48,9 @@ python -m c360.pipeline generate
 ```
 ```bash
 python -m c360.pipeline ingest
+```
+```bash
+make snowflake-check     # prints account / user / role if the login works
 ```
 ```bash
 make snowflake-load
@@ -68,8 +83,20 @@ SELECT email FROM DXP_DEV.C360.C360_CUSTOMER_PROFILE LIMIT 3;                  -
 ## Troubleshooting
 | Symptom | Fix |
 |---------|-----|
+| `Network policy is required` (access token) | Trial users have no network policy. Run the PAT fix below as ACCOUNTADMIN |
+| `Incorrect username or password` (access token) | Token expired or copied with spaces; `SNOWFLAKE_USER` must be the login name; regenerate the token |
+| `Role ... is not listed in the Programmatic access token role restriction` | Set `SF_LOADER_ROLE` / `SF_TRANSFORM_ROLE` to the token's role |
 | `JWT token is invalid` | Public key not set on the user, or wrong account identifier format (`orgname-accountname`) |
 | `Insufficient privileges to operate on tag` | Re-run the GRANT APPLY section of `01_governance.sql` |
 | `Object does not exist ... BRONZE.X` | Run `make snowflake-load` before `make snowflake-build` |
 | Row access policy already attached | Happens if a table was altered by hand; `dbt build -s c360_customer_profile --full-refresh` |
 | Resource monitor suspended warehouses | Raise `CREDIT_QUOTA` in `00_platform_bootstrap.sql` |
+
+### PAT without a network policy (trial only)
+```sql
+USE ROLE ACCOUNTADMIN;
+CREATE AUTHENTICATION POLICY IF NOT EXISTS DXP_DEV.PUBLIC.PAT_TRIAL_POLICY
+  PAT_POLICY = (NETWORK_POLICY_EVALUATION = ENFORCED_NOT_REQUIRED);
+ALTER USER <YOUR_USER> SET AUTHENTICATION POLICY DXP_DEV.PUBLIC.PAT_TRIAL_POLICY;
+```
+In production, attach a network policy that allows your egress IPs instead.
