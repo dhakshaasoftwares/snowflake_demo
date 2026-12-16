@@ -31,6 +31,9 @@ SF_TARGET         ?= snowflake
 SF_LOADER_ROLE    ?= C360_LOADER
 SF_TRANSFORM_ROLE ?= C360_TRANSFORMER
 
+snowflake-setup:  ## run snowflake/00 + 01 as ACCOUNTADMIN (instead of a worksheet)
+	$(PY) -m c360.snowflake_setup
+
 snowflake-check:  ## test the connection with the current .env
 	SNOWFLAKE_ROLE=$(SF_TRANSFORM_ROLE) $(PY) -m c360.snowflake_loader --check
 

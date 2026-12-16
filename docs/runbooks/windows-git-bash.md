@@ -35,6 +35,7 @@ pip install -e ".[dev,snowflake]"
 |------|----------|
 | `make run` | `python -m c360.pipeline clean && python -m c360.pipeline all` |
 | `make test` | `python -m pytest` |
+| `make snowflake-setup` | `python -m c360.snowflake_setup` |
 | `make snowflake-check` | `python -m c360.snowflake_loader --check` |
 | `make snowflake-load` | `SNOWFLAKE_ROLE=$SF_LOADER_ROLE SNOWFLAKE_WAREHOUSE=C360_LOAD_WH python -m c360.snowflake_loader` |
 | `make snowflake-build` | `cd dbt && DBT_PROFILES_DIR=. SNOWFLAKE_ROLE=$SF_TRANSFORM_ROLE dbt build --target snowflake_password; cd ..` |
