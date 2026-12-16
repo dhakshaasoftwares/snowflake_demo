@@ -9,8 +9,8 @@ c360:
       settings: {TimeZone: UTC}
     snowflake:   # key-pair auth (recommended; works with MFA-enforced accounts)
       type: snowflake
-      account: "{{ env_var('SNOWFLAKE_ACCOUNT', 'unset') }}"
-      user: "{{ env_var('SNOWFLAKE_USER', 'unset') }}"
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT', 'unset') | trim | lower | replace('https://', '') | replace('.snowflakecomputing.com', '') | replace('/', '') }}"
+      user: "{{ env_var('SNOWFLAKE_USER', 'unset') | trim }}"
       private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH', '') | replace('~', env_var('HOME', '~')) }}"
       role: "{{ env_var('SNOWFLAKE_ROLE', 'C360_TRANSFORMER') }}"
       warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'C360_TRANSFORM_WH') }}"
@@ -20,9 +20,9 @@ c360:
       query_tag: dbt_c360
     snowflake_password:   # password OR programmatic access token (PAT) in SNOWFLAKE_PASSWORD
       type: snowflake
-      account: "{{ env_var('SNOWFLAKE_ACCOUNT', 'unset') }}"
-      user: "{{ env_var('SNOWFLAKE_USER', 'unset') }}"
-      password: "{{ env_var('SNOWFLAKE_PASSWORD', '') }}"
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT', 'unset') | trim | lower | replace('https://', '') | replace('.snowflakecomputing.com', '') | replace('/', '') }}"
+      user: "{{ env_var('SNOWFLAKE_USER', 'unset') | trim }}"
+      password: "{{ env_var('SNOWFLAKE_PASSWORD', '') | trim }}"
       role: "{{ env_var('SNOWFLAKE_ROLE', 'C360_TRANSFORMER') }}"
       warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'C360_TRANSFORM_WH') }}"
       database: "{{ env_var('SNOWFLAKE_DATABASE', 'DXP_DEV') }}"

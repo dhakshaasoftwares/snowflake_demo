@@ -19,20 +19,44 @@ from c360.config import Paths, default_paths
 BRONZE_DATASETS = ["crm_customers_cdc", "billing_invoices", "usage_events", "product_plans", "care_tickets"]
 
 
+def _env(name: str, default: str | None = None) -> str | None:
+    """Read an env var, stripping whitespace and Windows CR (a .env edited in Notepad)."""
+    v = os.environ.get(name, default)
+    return v.strip().strip('"').strip("'").strip() if v is not None else None
+
+
+def normalise_account(raw: str) -> str:
+    """Accept what people paste: full URLs, *.snowflakecomputing.com hosts, app.snowflake.com links."""
+    a = raw.strip().lower()
+    for prefix in ("https://", "http://"):
+        a = a.removeprefix(prefix)
+    a = a.split("/")[0]
+    a = a.removesuffix(".snowflakecomputing.com")
+    if a.startswith("app.snowflake.com") or not a:
+        raise SystemExit("SNOWFLAKE_ACCOUNT looks like a Snowsight URL. Use ORGNAME-ACCOUNTNAME; run in a worksheet:\n"
+                         "  SELECT CURRENT_ORGANIZATION_NAME() || '-' || CURRENT_ACCOUNT_NAME();")
+    if "." in a and "-" not in a.split(".")[0] and len(a.split(".")) == 2 and not a.split(".")[1].startswith(("ap-", "us-", "eu-", "ca-", "sa-", "me-", "af-")):
+        a = a.replace(".", "-")  # ORGNAME.ACCOUNTNAME -> ORGNAME-ACCOUNTNAME
+    return a
+
+
 def connect():
     import snowflake.connector
 
+    for var in ("SNOWFLAKE_ACCOUNT", "SNOWFLAKE_USER"):
+        if not _env(var):
+            raise SystemExit(f"{var} is not set (did you run: set -a; source .env; set +a ?)")
     kwargs = dict(
-        account=os.environ["SNOWFLAKE_ACCOUNT"], user=os.environ["SNOWFLAKE_USER"],
-        role=os.environ.get("SNOWFLAKE_ROLE", "C360_LOADER"),
-        warehouse=os.environ.get("SNOWFLAKE_WAREHOUSE", "C360_LOAD_WH"),
-        database=os.environ.get("SNOWFLAKE_DATABASE", "DXP_DEV"),
+        account=normalise_account(_env("SNOWFLAKE_ACCOUNT")), user=_env("SNOWFLAKE_USER"),
+        role=_env("SNOWFLAKE_ROLE", "C360_LOADER"),
+        warehouse=_env("SNOWFLAKE_WAREHOUSE", "C360_LOAD_WH"),
+        database=_env("SNOWFLAKE_DATABASE", "DXP_DEV"),
         session_parameters={"QUERY_TAG": "c360_loader", "TIMEZONE": "UTC"},
     )
-    if os.environ.get("SNOWFLAKE_PRIVATE_KEY_PATH"):
-        kwargs["private_key_file"] = os.path.expanduser(os.environ["SNOWFLAKE_PRIVATE_KEY_PATH"])
-    elif os.environ.get("SNOWFLAKE_PASSWORD"):
-        kwargs["password"] = os.environ["SNOWFLAKE_PASSWORD"]  # password or access token (PAT)
+    if _env("SNOWFLAKE_PRIVATE_KEY_PATH"):
+        kwargs["private_key_file"] = os.path.expanduser(_env("SNOWFLAKE_PRIVATE_KEY_PATH"))
+    elif _env("SNOWFLAKE_PASSWORD"):
+        kwargs["password"] = _env("SNOWFLAKE_PASSWORD")  # password or access token (PAT)
     else:
         raise SystemExit("Set SNOWFLAKE_PRIVATE_KEY_PATH (key-pair) or SNOWFLAKE_PASSWORD (password / access token)")
     return snowflake.connector.connect(**kwargs)
@@ -85,6 +109,8 @@ def load_bronze(p: Paths | None = None) -> dict:
 
 def check() -> None:
     """Print who/what the session is, to confirm credentials before loading anything."""
+    print(f"connecting to https://{normalise_account(_env('SNOWFLAKE_ACCOUNT') or '')}.snowflakecomputing.com "
+          f"as {_env('SNOWFLAKE_USER')} ...")
     with connect() as con, con.cursor() as cur:
         cur.execute("select current_account(), current_user(), current_role(), current_warehouse(), current_database()")
         acct, user, role, wh, db = cur.fetchone()
