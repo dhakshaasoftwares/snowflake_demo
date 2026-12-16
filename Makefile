@@ -40,8 +40,9 @@ snowflake-check:  ## test the connection with the current .env
 snowflake-load:   ## PUT + COPY bronze parquet into DXP_DEV.BRONZE
 	SNOWFLAKE_ROLE=$(SF_LOADER_ROLE) SNOWFLAKE_WAREHOUSE=C360_LOAD_WH $(PY) -m c360.snowflake_loader
 
-snowflake-build:  ## dbt build on Snowflake: tags, masking, row access, grants applied
-	cd dbt && SNOWFLAKE_ROLE=$(SF_TRANSFORM_ROLE) dbt build --target $(SF_TARGET)
+snowflake-build:  ## dbt build on Snowflake: tags, masking, row access, grants applied (unit tests run in CI on DuckDB)
+	cd dbt && SNOWFLAKE_ROLE=$(SF_TRANSFORM_ROLE) dbt build --target $(SF_TARGET) --exclude-resource-type unit_test
+	$(PY) -m c360.dbt_errors
 
 snowflake-run: snowflake-load snowflake-build
 
